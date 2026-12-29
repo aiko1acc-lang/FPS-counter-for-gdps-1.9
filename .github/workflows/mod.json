@@ -1,0 +1,35 @@
+{
+    "geode": "4.9.0",
+    "gd": {
+        "win": "1.920"
+    },
+    "version": "v1.0.0",
+    "id": "tuusuario.fps-simple",
+    "name": "FPS Simple",
+    "developer": "TuUsuario",
+    "description": "Contador de FPS con fuente PUSAB.",
+    "settings": {
+        "opacity": {
+            "type": "float", "name": "Opacidad",
+            "default": 0.8, "min": 0.0, "max": 1.0,
+            "control": { "slider": true, "slider-step": 0.05 }
+        },
+        "scale": {
+            "type": "float", "name": "Escala",
+            "default": 0.4, "min": 0.1, "max": 2.0,
+            "control": { "slider": true, "slider-step": 0.05 }
+        },
+        "pos-x": {
+            "type": "float", "name": "Posicion X",
+            "description": "0 = izquierda, 1 = derecha",
+            "default": 0.01, "min": 0.0, "max": 1.0,
+            "control": { "slider": true, "slider-step": 0.01 }
+        },
+        "pos-y": {
+            "type": "float", "name": "Posicion Y",
+            "description": "0 = abajo, 1 = arriba",
+            "default": 0.99, "min": 0.0, "max": 1.0,
+            "control": { "slider": true, "slider-step": 0.01 }
+        }
+    }
+}
