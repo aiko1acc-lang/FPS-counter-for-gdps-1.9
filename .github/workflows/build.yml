@@ -49,7 +49,8 @@ jobs:
       - name: Compilar el loader del fork
         shell: pwsh
         run: |
-          cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -DGEODE_DONT_INSTALL_BINARIES=ON
+          -DSKIP_BUILDING_CODEGEN=OFF:
+cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -DGEODE_DONT_INSTALL_BINARIES=ON -DSKIP_BUILDING_CODEGEN=OFF
           if ($LASTEXITCODE) { throw "Fallo al configurar el loader" }
           cmake --build build-loader --config RelWithDebInfo --parallel
           if ($LASTEXITCODE) { throw "Fallo al compilar el loader" }
