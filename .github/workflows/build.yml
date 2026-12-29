@@ -54,6 +54,27 @@ jobs:
           }
           "GEODE_BINDINGS_REPO_PATH=$PWD\bindings-19" >> $env:GITHUB_ENV
 
+      # Los bindings traen cabeceras propias (p. ej. Geode/modify/Codegen.hpp)
+      # que este fork no anade a las rutas de include. Se copian sin pisar nada.
+      - name: Copiar cabeceras de los bindings
+        shell: pwsh
+        run: |
+          $src = (Resolve-Path bindings-19\bindings\include).Path
+          foreach ($f in Get-ChildItem $src -Recurse -File) {
+            $rel = [IO.Path]::GetRelativePath($src, $f.FullName)
+            $dst = Join-Path geode-sdk\loader\include $rel
+            if (-not (Test-Path $dst)) {
+              New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+              Copy-Item $f.FullName $dst
+              Write-Host "Copiado $rel"
+            }
+          }
+          if (-not (Test-Path geode-sdk\loader\include\Geode\modify\Codegen.hpp)) {
+            Write-Host "Historial de Codegen.hpp en los bindings:"
+            git -C bindings-19 log --all -5 --format="%H %cI %s" --name-status -- "*Codegen.hpp"
+            throw "Estos bindings no incluyen Codegen.hpp"
+          }
+
       - name: Instalar Geode CLI
         shell: pwsh
         env:
