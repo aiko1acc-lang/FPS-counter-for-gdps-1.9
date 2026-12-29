@@ -1,23 +1,17 @@
 name: Compilar mod (GD 1.920 Win32)
 
 on:
-  push:
   workflow_dispatch:
 
 env:
-  # >>> RELLENA ESTO: URL git del codigo del port de Geode 4.9.0 para 1.920.
-  # Tambien puede ir en Settings > Secrets and variables > Actions > Variables
-  # con el nombre GEODE_FORK_URL.
-  GEODE_FORK_URL: ${{ vars.GEODE_FORK_URL || '' }}
-  GEODE_FORK_REF: e13b2fa
+  GEODE_FORK_URL: ${{ vars.GEODE_FORK_URL }}
 
 jobs:
   build:
-    runs-on: windows-2022
+    runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          path: mod
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
 
       - name: Comprobar la URL del fork
         shell: pwsh
@@ -28,10 +22,7 @@ jobs:
         shell: pwsh
         run: |
           git clone --recursive $env:GEODE_FORK_URL geode-sdk
-          if ($LASTEXITCODE) { throw "No se pudo clonar el fork" }
-          git -C geode-sdk checkout $env:GEODE_FORK_REF
-          if ($LASTEXITCODE) { throw "Ese repositorio no contiene el commit $env:GEODE_FORK_REF" }
-          git -C geode-sdk submodule update --init --recursive
+          if ($LASTEXITCODE) { throw "Fallo al clonar el SDK del fork" }
           "GEODE_SDK=$PWD\geode-sdk" >> $env:GITHUB_ENV
 
       - name: Instalar Geode CLI
@@ -49,8 +40,7 @@ jobs:
       - name: Compilar el loader del fork
         shell: pwsh
         run: |
-          -DSKIP_BUILDING_CODEGEN=OFF:
-cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -DGEODE_DONT_INSTALL_BINARIES=ON -DSKIP_BUILDING_CODEGEN=OFF
+          cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -DGEODE_DONT_INSTALL_BINARIES=ON -DSKIP_BUILDING_CODEGEN=OFF
           if ($LASTEXITCODE) { throw "Fallo al configurar el loader" }
           cmake --build build-loader --config RelWithDebInfo --parallel
           if ($LASTEXITCODE) { throw "Fallo al compilar el loader" }
@@ -63,14 +53,19 @@ cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -DGEODE_D
       - name: Compilar el mod
         shell: pwsh
         run: |
-          cmake -S mod -B build-mod -G "Visual Studio 17 2022" -A Win32
+          cmake -S . -B build-mod -G "Visual Studio 17 2022" -A Win32
           if ($LASTEXITCODE) { throw "Fallo al configurar el mod" }
           cmake --build build-mod --config RelWithDebInfo --parallel
           if ($LASTEXITCODE) { throw "Fallo al compilar el mod" }
+
+      - name: Empaquetar .geode
+        shell: pwsh
+        run: |
+          geode package build-mod
+          if ($LASTEXITCODE) { throw "Fallo al empaquetar .geode" }
 
       - name: Subir el .geode
         uses: actions/upload-artifact@v4
         with:
           name: fps-simple-1920-win32
-          path: build-mod/**/*.geode
-          if-no-files-found: error
+          path: build-mod/*.geode
