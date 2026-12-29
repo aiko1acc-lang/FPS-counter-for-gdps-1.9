@@ -7,8 +7,9 @@ on:
 env:
   GEODE_FORK_URL: ${{ vars.GEODE_FORK_URL || 'https://github.com/qimiko/geode.git' }}
   GEODE_FORK_REF: e13b2fa
-  # Sin verificar: se puede cambiar con la variable BINDINGS_URL
-  BINDINGS_URL: ${{ vars.BINDINGS_URL || 'https://github.com/qimiko/bindings.git' }}
+  # Dejar vacias salvo que conozcas el repositorio de bindings de 1.920
+  BINDINGS_URL: ${{ vars.BINDINGS_URL || '' }}
+  BINDINGS_REF: ${{ vars.BINDINGS_REF || '' }}
 
 jobs:
   build:
@@ -31,25 +32,26 @@ jobs:
           git -C geode-sdk submodule update --init --recursive
           "GEODE_SDK=$PWD\geode-sdk" >> $env:GITHUB_ENV
 
-      # Los bindings oficiales actuales NO sirven: busca una rama con 1.9x
-      - name: Buscar los bindings de 1.920
+      # Muestra de donde saca el fork sus bindings (util si algo falla)
+      - name: Diagnostico del fork
+        shell: pwsh
+        run: |
+          git -C geode-sdk log -1 --format="%H %ad %s"
+          Get-ChildItem geode-sdk -Recurse -Include CMakeLists.txt,*.cmake,mod.json,mod.json.in,.gitmodules -Force |
+            Select-String -Pattern 'bindings|GD_VERSION|"win"|1\.9' |
+            ForEach-Object { "$($_.RelativePath($PWD)):$($_.LineNumber): $($_.Line.Trim())" }
+
+      # Solo si defines la variable BINDINGS_URL; si no, decide el propio fork
+      - name: Usar bindings propios (opcional)
+        if: env.BINDINGS_URL != ''
         shell: pwsh
         run: |
           git clone $env:BINDINGS_URL bindings-19
           if ($LASTEXITCODE) { throw "No se pudo clonar $env:BINDINGS_URL" }
-          $ramas = git -C bindings-19 for-each-ref --sort=-committerdate "--format=%(refname)" refs/remotes/origin
-          $elegida = $null
-          foreach ($rama in $ramas) {
-            $dirs = git -C bindings-19 ls-tree -d --name-only $rama bindings/
-            if ($dirs -match '^bindings/1\.9') { $elegida = $rama; break }
+          if ($env:BINDINGS_REF) {
+            git -C bindings-19 checkout $env:BINDINGS_REF
+            if ($LASTEXITCODE) { throw "No existe $env:BINDINGS_REF" }
           }
-          if (-not $elegida) {
-            Write-Host "Ramas revisadas:"; $ramas
-            throw "Ninguna rama de $env:BINDINGS_URL tiene bindings de 1.9"
-          }
-          Write-Host "Usando $elegida"
-          git -C bindings-19 checkout --detach $elegida
-          if ($LASTEXITCODE) { throw "No se pudo activar $elegida" }
           "GEODE_BINDINGS_REPO_PATH=$PWD\bindings-19" >> $env:GITHUB_ENV
 
       - name: Instalar Geode CLI
