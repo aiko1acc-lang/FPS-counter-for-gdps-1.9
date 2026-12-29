@@ -1,0 +1,75 @@
+name: Compilar mod (GD 1.920 Win32)
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  # >>> RELLENA ESTO: URL git del codigo del port de Geode 4.9.0 para 1.920.
+  # Tambien puede ir en Settings > Secrets and variables > Actions > Variables
+  # con el nombre GEODE_FORK_URL.
+  GEODE_FORK_URL: ${{ vars.GEODE_FORK_URL || '' }}
+  GEODE_FORK_REF: e13b2fa
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mod
+
+      - name: Comprobar la URL del fork
+        shell: pwsh
+        run: |
+          if (-not $env:GEODE_FORK_URL) { throw "Falta GEODE_FORK_URL (ver build.yml)" }
+
+      - name: Clonar el SDK del fork
+        shell: pwsh
+        run: |
+          git clone --recursive $env:GEODE_FORK_URL geode-sdk
+          if ($LASTEXITCODE) { throw "No se pudo clonar el fork" }
+          git -C geode-sdk checkout $env:GEODE_FORK_REF
+          if ($LASTEXITCODE) { throw "Ese repositorio no contiene el commit $env:GEODE_FORK_REF" }
+          git -C geode-sdk submodule update --init --recursive
+          "GEODE_SDK=$PWD\geode-sdk" >> $env:GITHUB_ENV
+
+      - name: Instalar Geode CLI
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R geode-sdk/cli -p "*win*.zip" -O cli.zip
+          Expand-Archive cli.zip -DestinationPath cli
+          $exe = Get-ChildItem cli -Recurse -Filter geode.exe | Select-Object -First 1
+          if (-not $exe) { throw "geode.exe no encontrado" }
+          $exe.DirectoryName >> $env:GITHUB_PATH
+
+      # El mod enlaza contra Geode.lib DEL FORK; los binarios oficiales no sirven.
+      - name: Compilar el loader del fork
+        shell: pwsh
+        run: |
+          cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -DGEODE_DONT_INSTALL_BINARIES=ON
+          if ($LASTEXITCODE) { throw "Fallo al configurar el loader" }
+          cmake --build build-loader --config RelWithDebInfo --parallel
+          if ($LASTEXITCODE) { throw "Fallo al compilar el loader" }
+          $lib = Get-ChildItem build-loader -Recurse -Filter Geode.lib | Select-Object -First 1
+          if (-not $lib) { throw "No se genero Geode.lib" }
+          $version = (Get-Content geode-sdk\VERSION -Raw).Trim()
+          New-Item -ItemType Directory -Force "geode-sdk\bin\$version" | Out-Null
+          Copy-Item $lib.FullName "geode-sdk\bin\$version\"
+
+      - name: Compilar el mod
+        shell: pwsh
+        run: |
+          cmake -S mod -B build-mod -G "Visual Studio 17 2022" -A Win32
+          if ($LASTEXITCODE) { throw "Fallo al configurar el mod" }
+          cmake --build build-mod --config RelWithDebInfo --parallel
+          if ($LASTEXITCODE) { throw "Fallo al compilar el mod" }
+
+      - name: Subir el .geode
+        uses: actions/upload-artifact@v4
+        with:
+          name: fps-simple-1920-win32
+          path: build-mod/**/*.geode
+          if-no-files-found: error
