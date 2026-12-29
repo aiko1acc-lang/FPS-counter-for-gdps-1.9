@@ -1,29 +1,56 @@
 name: Compilar mod (GD 1.920 Win32)
 
 on:
+  push:
   workflow_dispatch:
 
 env:
-  GEODE_FORK_URL: ${{ vars.GEODE_FORK_URL }}
+  GEODE_FORK_URL: ${{ vars.GEODE_FORK_URL || 'https://github.com/qimiko/geode.git' }}
+  GEODE_FORK_REF: e13b2fa
+  # Sin verificar: se puede cambiar con la variable BINDINGS_URL
+  BINDINGS_URL: ${{ vars.BINDINGS_URL || 'https://github.com/qimiko/bindings.git' }}
 
 jobs:
   build:
     runs-on: windows-2022
     steps:
-      - name: Checkout del repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          path: mod
 
-      - name: Comprobar la URL del fork
+      - name: Clonar el SDK del fork en el commit correcto
         shell: pwsh
         run: |
-          if (-not $env:GEODE_FORK_URL) { throw "Falta GEODE_FORK_URL (ver build.yml)" }
-
-      - name: Clonar el SDK del fork
-        shell: pwsh
-        run: |
-          git clone --recursive $env:GEODE_FORK_URL geode-sdk
-          if ($LASTEXITCODE) { throw "Fallo al clonar el SDK del fork" }
+          git clone $env:GEODE_FORK_URL geode-sdk
+          if ($LASTEXITCODE) { throw "No se pudo clonar $env:GEODE_FORK_URL" }
+          git -C geode-sdk checkout $env:GEODE_FORK_REF
+          if ($LASTEXITCODE) {
+            git -C geode-sdk branch -r
+            throw "Este repositorio no contiene el commit $env:GEODE_FORK_REF"
+          }
+          git -C geode-sdk submodule update --init --recursive
           "GEODE_SDK=$PWD\geode-sdk" >> $env:GITHUB_ENV
+
+      # Los bindings oficiales actuales NO sirven: busca una rama con 1.9x
+      - name: Buscar los bindings de 1.920
+        shell: pwsh
+        run: |
+          git clone $env:BINDINGS_URL bindings-19
+          if ($LASTEXITCODE) { throw "No se pudo clonar $env:BINDINGS_URL" }
+          $ramas = git -C bindings-19 for-each-ref --sort=-committerdate "--format=%(refname)" refs/remotes/origin
+          $elegida = $null
+          foreach ($rama in $ramas) {
+            $dirs = git -C bindings-19 ls-tree -d --name-only $rama bindings/
+            if ($dirs -match '^bindings/1\.9') { $elegida = $rama; break }
+          }
+          if (-not $elegida) {
+            Write-Host "Ramas revisadas:"; $ramas
+            throw "Ninguna rama de $env:BINDINGS_URL tiene bindings de 1.9"
+          }
+          Write-Host "Usando $elegida"
+          git -C bindings-19 checkout --detach $elegida
+          if ($LASTEXITCODE) { throw "No se pudo activar $elegida" }
+          "GEODE_BINDINGS_REPO_PATH=$PWD\bindings-19" >> $env:GITHUB_ENV
 
       - name: Instalar Geode CLI
         shell: pwsh
@@ -36,11 +63,10 @@ jobs:
           if (-not $exe) { throw "geode.exe no encontrado" }
           $exe.DirectoryName >> $env:GITHUB_PATH
 
-      # El mod enlaza contra Geode.lib DEL FORK; los binarios oficiales no sirven.
       - name: Compilar el loader del fork
         shell: pwsh
         run: |
-          cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -DGEODE_DONT_INSTALL_BINARIES=ON -DSKIP_BUILDING_CODEGEN=OFF
+          cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32
           if ($LASTEXITCODE) { throw "Fallo al configurar el loader" }
           cmake --build build-loader --config RelWithDebInfo --parallel
           if ($LASTEXITCODE) { throw "Fallo al compilar el loader" }
@@ -53,19 +79,14 @@ jobs:
       - name: Compilar el mod
         shell: pwsh
         run: |
-          cmake -S . -B build-mod -G "Visual Studio 17 2022" -A Win32
+          cmake -S mod -B build-mod -G "Visual Studio 17 2022" -A Win32
           if ($LASTEXITCODE) { throw "Fallo al configurar el mod" }
           cmake --build build-mod --config RelWithDebInfo --parallel
           if ($LASTEXITCODE) { throw "Fallo al compilar el mod" }
-
-      - name: Empaquetar .geode
-        shell: pwsh
-        run: |
-          geode package build-mod
-          if ($LASTEXITCODE) { throw "Fallo al empaquetar .geode" }
 
       - name: Subir el .geode
         uses: actions/upload-artifact@v4
         with:
           name: fps-simple-1920-win32
-          path: build-mod/*.geode
+          path: build-mod/**/*.geode
+          if-no-files-found: error
