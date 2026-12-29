@@ -68,20 +68,22 @@ jobs:
       - name: Compilar el loader del fork
         shell: pwsh
         run: |
-          cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -DSKIP_BUILDING_CODEGEN=OFF
+          cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -T ClangCL -DSKIP_BUILDING_CODEGEN=OFF
           if ($LASTEXITCODE) { throw "Fallo al configurar el loader" }
           cmake --build build-loader --config RelWithDebInfo --parallel
           if ($LASTEXITCODE) { throw "Fallo al compilar el loader" }
           $lib = Get-ChildItem build-loader -Recurse -Filter Geode.lib | Select-Object -First 1
           if (-not $lib) { throw "No se genero Geode.lib" }
           $version = (Get-Content geode-sdk\VERSION -Raw).Trim()
-          New-Item -ItemType Directory -Force "geode-sdk\bin\$version" | Out-Null
-          Copy-Item $lib.FullName "geode-sdk\bin\$version\"
+          foreach ($dir in @($version, "nightly")) {
+            New-Item -ItemType Directory -Force "geode-sdk\bin\$dir" | Out-Null
+            Copy-Item $lib.FullName "geode-sdk\bin\$dir\"
+          }
 
       - name: Compilar el mod
         shell: pwsh
         run: |
-          cmake -S mod -B build-mod -G "Visual Studio 17 2022" -A Win32 -DSKIP_BUILDING_CODEGEN=OFF
+          cmake -S mod -B build-mod -G "Visual Studio 17 2022" -A Win32 -T ClangCL -DSKIP_BUILDING_CODEGEN=OFF
           if ($LASTEXITCODE) { throw "Fallo al configurar el mod" }
           cmake --build build-mod --config RelWithDebInfo --parallel
           if ($LASTEXITCODE) { throw "Fallo al compilar el mod" }
