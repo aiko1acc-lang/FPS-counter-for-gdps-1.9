@@ -68,6 +68,22 @@ jobs:
       - name: Compilar el loader del fork
         shell: pwsh
         run: |
+          # Sin delay-load: lld-link no lo admite con estos imports.
+          $quitados = 0
+          Get-ChildItem geode-sdk -Recurse -Include CMakeLists.txt,*.cmake | ForEach-Object {
+            $texto = Get-Content $_.FullName -Raw
+            $nuevo = $texto -replace '[/-]DELAYLOAD:[\w.\-]+', ''
+            if ($nuevo -ne $texto) {
+              Set-Content $_.FullName $nuevo -NoNewline
+              $quitados++
+              Write-Host "Delay-load quitado en $($_.FullName)"
+            }
+          }
+          if (-not $quitados) {
+            Get-ChildItem geode-sdk -Recurse -Include CMakeLists.txt,*.cmake |
+              Select-String -Pattern 'delayload'
+            throw "No encontre la opcion /DELAYLOAD en el SDK"
+          }
           # lld-link rechaza los cocos2d::unz* definidos dos veces. Solo se fuerza en
           # el loader: de el se usa Geode.lib; su DLL no se instala en el juego.
           $env:LDFLAGS = "/FORCE:MULTIPLE"
