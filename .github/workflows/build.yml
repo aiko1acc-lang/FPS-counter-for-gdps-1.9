@@ -70,7 +70,13 @@ jobs:
         run: |
           cmake -S geode-sdk -B build-loader -G "Visual Studio 17 2022" -A Win32 -T ClangCL -DSKIP_BUILDING_CODEGEN=OFF
           if ($LASTEXITCODE) { throw "Fallo al configurar el loader" }
-          cmake --build build-loader --config RelWithDebInfo --parallel
+          # Con ClangCL, rc.exe falla al leer las cabeceras de Clang desde zlib1.rc.
+          # Ese archivo solo aporta la info de version de la DLL: se vacia.
+          Get-ChildItem build-loader -Recurse -Filter zlib1.rc | ForEach-Object {
+            Set-Content $_.FullName "// sin informacion de version"
+            Write-Host "Vaciado $($_.FullName)"
+          }
+          cmake --build build-loader --config RelWithDebInfo --parallel -- /clp:ErrorsOnly
           if ($LASTEXITCODE) { throw "Fallo al compilar el loader" }
           $lib = Get-ChildItem build-loader -Recurse -Filter Geode.lib | Select-Object -First 1
           if (-not $lib) { throw "No se genero Geode.lib" }
@@ -85,7 +91,13 @@ jobs:
         run: |
           cmake -S mod -B build-mod -G "Visual Studio 17 2022" -A Win32 -T ClangCL -DSKIP_BUILDING_CODEGEN=OFF
           if ($LASTEXITCODE) { throw "Fallo al configurar el mod" }
-          cmake --build build-mod --config RelWithDebInfo --parallel
+          # Con ClangCL, rc.exe falla al leer las cabeceras de Clang desde zlib1.rc.
+          # Ese archivo solo aporta la info de version de la DLL: se vacia.
+          Get-ChildItem build-mod -Recurse -Filter zlib1.rc | ForEach-Object {
+            Set-Content $_.FullName "// sin informacion de version"
+            Write-Host "Vaciado $($_.FullName)"
+          }
+          cmake --build build-mod --config RelWithDebInfo --parallel -- /clp:ErrorsOnly
           if ($LASTEXITCODE) { throw "Fallo al compilar el mod" }
 
       - name: Subir el .geode
