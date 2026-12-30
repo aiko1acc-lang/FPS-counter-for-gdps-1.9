@@ -1,14 +1,25 @@
 // Contador de FPS para GD 1.920 (Windows) con el port de Geode 4.9.0.
-// Solo engancha cocos2d (CCScheduler), sin depender de las firmas de
-// PlayLayer o MenuLayer en 1.9.
+// Solo se muestra dentro de un nivel.
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCScheduler.hpp>
+#include <Geode/binding/PlayLayer.hpp>
 #include <chrono>
 
 using namespace geode::prelude;
 
 namespace {
+    using Clock = std::chrono::steady_clock;
+
     CCLabelBMFont* g_label = nullptr;
+
+    // Busca un PlayLayer entre los hijos de la escena actual. No necesita
+    // direcciones ni firmas de PlayLayer en 1.9.
+    bool isInLevel(CCScene* scene) {
+        for (auto child : CCArrayExt<CCNode*>(scene->getChildren())) {
+            if (typeinfo_cast<PlayLayer*>(child)) return true;
+        }
+        return false;
+    }
 
     // El "notification node" se dibuja encima de todas las escenas.
     bool ensureLabel(CCDirector* director) {
@@ -16,6 +27,7 @@ namespace {
             g_label = CCLabelBMFont::create("FPS: --", "bigFont.fnt");
             if (!g_label) return false;
             g_label->retain(); // el puntero sigue siendo valido
+            g_label->setVisible(false);
         }
         CCNode* host = director->getNotificationNode();
         if (!host) {
@@ -51,15 +63,31 @@ class $modify(CCScheduler) {
         auto director = CCDirector::sharedDirector();
         // getScheduler evita contar schedulers secundarios de otros mods.
         if (director->getScheduler() != this) return;
-        if (!director->getRunningScene() || !ensureLabel(director)) return;
+        auto scene = director->getRunningScene();
+        if (!scene || !ensureLabel(director)) return;
 
-        // Reloj real: dt cambia con speedhacks.
-        using Clock = std::chrono::steady_clock;
         static auto last = Clock::now();
         static int frames = 0;
-        ++frames;
 
+        if (!isInLevel(scene)) {
+            g_label->setVisible(false);
+            return;
+        }
+
+        // Reloj real: dt cambia con speedhacks.
         auto now = Clock::now();
+
+        // Al entrar en un nivel se reinicia la medicion.
+        if (!g_label->isVisible()) {
+            g_label->setString("FPS: --");
+            applySettings(director);
+            g_label->setVisible(true);
+            last = now;
+            frames = 0;
+            return;
+        }
+
+        ++frames;
         float elapsed = std::chrono::duration<float>(now - last).count();
         if (elapsed < 0.25f) return;
 
