@@ -6,10 +6,7 @@ project(FpsSimple VERSION 1.0.0)
 add_library(${PROJECT_NAME} SHARED src/main.cpp)
 
 if (NOT DEFINED ENV{GEODE_SDK})
-    message(FATAL_ERROR "GEODE_SDK debe apuntar al fork de Geode para 1.920")
-endif()
-if (WIN32 AND NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
-    message(FATAL_ERROR "GD 1.920 es de 32 bits: configura con -A Win32")
+    message(FATAL_ERROR "GEODE_SDK no esta definido")
 endif()
 
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
