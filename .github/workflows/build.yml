@@ -19,6 +19,23 @@ jobs:
         with:
           path: mod
 
+      # Se comprueba antes de la compilacion larga del SDK
+      - name: Localizar los archivos del mod
+        shell: pwsh
+        run: |
+          $dir = Get-ChildItem mod -Recurse -Filter mod.json |
+            Where-Object {
+              (Test-Path (Join-Path $_.DirectoryName CMakeLists.txt)) -and
+              (Test-Path (Join-Path $_.DirectoryName src\main.cpp))
+            } | Select-Object -First 1 -ExpandProperty DirectoryName
+          if (-not $dir) {
+            Write-Host "Archivos en tu repositorio:"
+            Get-ChildItem mod -Recurse -File | ForEach-Object { $_.FullName.Substring((Resolve-Path mod).Path.Length + 1) }
+            throw "Necesito mod.json, CMakeLists.txt y src\main.cpp en la misma carpeta"
+          }
+          Write-Host "Mod en $dir"
+          "MOD_DIR=$dir" >> $env:GITHUB_ENV
+
       - name: Clonar el SDK del fork en el commit correcto
         shell: pwsh
         run: |
@@ -117,7 +134,7 @@ jobs:
       - name: Compilar el mod
         shell: pwsh
         run: |
-          cmake -S mod -B build-mod -G "Visual Studio 17 2022" -A Win32 -T ClangCL -DSKIP_BUILDING_CODEGEN=OFF
+          cmake -S "$env:MOD_DIR" -B build-mod -G "Visual Studio 17 2022" -A Win32 -T ClangCL -DSKIP_BUILDING_CODEGEN=OFF
           if ($LASTEXITCODE) { throw "Fallo al configurar el mod" }
           # Con ClangCL, rc.exe falla al leer las cabeceras de Clang desde zlib1.rc.
           # Ese archivo solo aporta la info de version de la DLL: se vacia.
