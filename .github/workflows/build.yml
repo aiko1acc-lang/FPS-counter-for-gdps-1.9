@@ -134,7 +134,7 @@ jobs:
       - name: Compilar el mod
         shell: pwsh
         run: |
-          cmake -S "$env:MOD_DIR" -B build-mod -G "Visual Studio 17 2022" -A Win32 -T ClangCL -DSKIP_BUILDING_CODEGEN=OFF
+          cmake -S "$env:MOD_DIR" -B build-mod -G "Visual Studio 17 2022" -A Win32 -T ClangCL -DSKIP_BUILDING_CODEGEN=OFF -DGEODE_DONT_INSTALL_MODS=ON
           if ($LASTEXITCODE) { throw "Fallo al configurar el mod" }
           # Con ClangCL, rc.exe falla al leer las cabeceras de Clang desde zlib1.rc.
           # Ese archivo solo aporta la info de version de la DLL: se vacia.
@@ -142,7 +142,7 @@ jobs:
             Set-Content $_.FullName "// sin informacion de version"
             Write-Host "Vaciado $($_.FullName)"
           }
-          cmake --build build-mod --config RelWithDebInfo --parallel -- /clp:ErrorsOnly
+          cmake --build build-mod --config RelWithDebInfo --parallel
           if ($LASTEXITCODE) { throw "Fallo al compilar el mod" }
 
       - name: Subir el .geode
