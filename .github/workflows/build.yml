@@ -97,12 +97,21 @@ jobs:
           }
           cmake --build build-loader --config RelWithDebInfo --parallel -- /clp:ErrorsOnly
           if ($LASTEXITCODE) { throw "Fallo al compilar el loader" }
-          $lib = Get-ChildItem build-loader -Recurse -Filter Geode.lib | Select-Object -First 1
-          if (-not $lib) { throw "No se genero Geode.lib" }
+          # El SDK puede dejar Geode.lib en su carpeta bin en vez de en build-loader
+          $lib = Get-ChildItem build-loader, geode-sdk\bin -Recurse -Filter Geode.lib |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $lib) {
+            Write-Host "Archivos Geode* generados:"
+            Get-ChildItem build-loader, geode-sdk\bin -Recurse -File -Filter Geode* |
+              ForEach-Object FullName
+            throw "No se genero Geode.lib"
+          }
+          Write-Host "Usando $($lib.FullName)"
           $version = (Get-Content geode-sdk\VERSION -Raw).Trim()
           foreach ($dir in @($version, "nightly")) {
-            New-Item -ItemType Directory -Force "geode-sdk\bin\$dir" | Out-Null
-            Copy-Item $lib.FullName "geode-sdk\bin\$dir\"
+            $destino = Join-Path $env:GEODE_SDK "bin\$dir"
+            New-Item -ItemType Directory -Force $destino | Out-Null
+            if ($lib.DirectoryName -ne $destino) { Copy-Item $lib.FullName $destino -Force }
           }
 
       - name: Compilar el mod
